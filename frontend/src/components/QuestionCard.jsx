@@ -24,11 +24,11 @@ export default function QuestionCard({ question, onAnswerSubmit, questionNumber 
       setSubmitted(true)
       onAnswerSubmit(selectedAnswer)
       
-      // Reset for next question
+      // Reset for next question (shorter delay for better UX)
       setTimeout(() => {
         setSelectedAnswer(null)
         setSubmitted(false)
-      }, 1000)
+      }, 500)  // Reduced from 1000ms to 500ms
     }
   }
 
@@ -45,8 +45,38 @@ export default function QuestionCard({ question, onAnswerSubmit, questionNumber 
       {/* Question header */}
       <div className="text-center mb-6">
         <h3 className="text-lg text-gray-300 mb-2">Question {questionNumber}</h3>
-        <div className="text-3xl font-bold text-white bg-gray-700 rounded-lg p-4">
-          {question.problem || `${question.num1} ${question.operation} ${question.num2} = ?`}
+        <div className="bg-gray-700 rounded-lg p-4">
+          {/* Check if problem is an image URL (from Banana API) or text (fallback) */}
+          {question.problem && question.problem.startsWith('http') ? (
+            <div className="question-image-container bg-white rounded-lg p-4 inline-block">
+              <img 
+                src={question.problem} 
+                alt="Math problem from Banana API"
+                className="mx-auto block rounded-lg shadow-lg"
+                style={{ 
+                  maxHeight: '150px',
+                  maxWidth: '300px',
+                  imageRendering: 'crisp-edges',
+                  filter: 'contrast(1.1) brightness(1.05)'
+                }}
+                onError={(e) => {
+                  e.target.style.display = 'none';
+                  e.target.nextSibling.style.display = 'block';
+                }}
+              />
+              <div 
+                className="text-2xl font-bold text-gray-800 fallback-text mt-2" 
+                style={{ display: 'none' }}
+              >
+                Math Problem (Image failed to load)
+              </div>
+              <p className="text-xs text-gray-500 mt-2">Question from Banana API</p>
+            </div>
+          ) : (
+            <div className="text-3xl font-bold text-white">
+              {question.problem || `Math Problem`}
+            </div>
+          )}
         </div>
       </div>
 

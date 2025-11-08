@@ -42,6 +42,7 @@ export default function Game() {
       }
       
       const data = await response.json()
+      console.log('Fetched questions:', data.questions) // Debug log
       setQuestions(data.questions || [])
       setGameStarted(true)
       setCurrentQuestionIndex(0)
@@ -59,6 +60,7 @@ export default function Game() {
   // Handle answer submission
   const handleAnswerSubmit = async (selectedAnswer) => {
     const currentQuestion = questions[currentQuestionIndex]
+    const userData = localStorage.getItem('solveit_user')
     
     try {
       // Submit answer to backend for validation
@@ -70,6 +72,7 @@ export default function Game() {
         body: JSON.stringify({
           question_id: currentQuestion.id,
           selected_answer: selectedAnswer,
+          username: userData, // Add username for score tracking
           difficulty: difficulty
         }),
       })
@@ -78,15 +81,17 @@ export default function Game() {
       
       // Update score if answer is correct
       if (result.correct) {
-        setScore(score + 1)
+        setScore(prevScore => prevScore + 1) // Use functional update for better state management
       }
       
-      // Move to next question or end game
-      if (currentQuestionIndex + 1 < questions.length) {
-        setCurrentQuestionIndex(currentQuestionIndex + 1)
-      } else {
-        setGameComplete(true)
-      }
+      // Show brief feedback then move to next question
+      setTimeout(() => {
+        if (currentQuestionIndex + 1 < questions.length) {
+          setCurrentQuestionIndex(currentQuestionIndex + 1)
+        } else {
+          setGameComplete(true)
+        }
+      }, 800) // Small delay to show the submitted state
       
     } catch (err) {
       console.error('Error submitting answer:', err)

@@ -1,15 +1,26 @@
 """
-Question Model - Data Layer
-==========================
+Question Model - Data Layer with Banana API Integration
+=====================================================
 
-This module handles all question-related data operations.
-Responsible for generating math questions, managing question cache,
+This module handles all question-related data operations using the Banana API.
+Responsible for fetching math questions from external API, managing question cache,
 and providing question data to the service layer.
 
-This handles question generation and validation for the math game.
+EXTERNAL API INTEGRATION:
+- Banana API: http://marcconrad.com/uob/banana/api.php
+- Created by Marc Conrad, University of Bedfordshire
+- Returns math problems as images with numerical solutions
+- Used as per assignment requirements for demonstrating interoperability
+- Fallback system implemented for reliability when API is unavailable
+
+API REFERENCE:
+- Documentation: https://marcconrad.com/uob/banana/doc.php
+- Example usage provided in assignment materials
+- JSON format: {"question": "image_url", "solution": number}
 """
 
 import random
+import requests
 import config
 
 class QuestionModel:
@@ -27,60 +38,54 @@ class QuestionModel:
     
     def generate_question(self, difficulty='easy'):
         """
-        Generate a single math question based on difficulty
+        Generate a single math question using Banana API
         
         Args:
-            difficulty (str): Difficulty level ('easy', 'medium', 'hard')
+            difficulty (str): Difficulty level (kept for compatibility but API controls difficulty)
         
         Returns:
-            dict: Question object with id, problem, choices, and correct answer
+            dict: Question object with id, problem image URL, choices, and correct answer
         """
-        # Get difficulty settings from config
-        if difficulty not in config.DIFFICULTY_SETTINGS:
-            difficulty = 'easy'  # Default fallback
+        try:
+            # Fetch question from Banana API
+            # API Documentation: http://marcconrad.com/uob/banana/doc.php
+            api_url = "http://marcconrad.com/uob/banana/api.php?out=json"
+            
+            response = requests.get(api_url, timeout=10)
+            response.raise_for_status()  # Raise exception for HTTP errors
+            
+            api_data = response.json()
+            
+            # Extract data from API response
+            question_image_url = api_data.get("question", "")
+            correct_answer = int(api_data.get("solution", 0))
+            
+            # Generate multiple choice options around the correct answer
+            choices = self._generate_choices(correct_answer)
+            
+            # Create unique question ID and cache the answer
+            question_id = self.question_id_counter
+            self.question_id_counter += 1
+            self.questions_cache[question_id] = correct_answer
+            
+            return {
+                "id": question_id,
+                "problem": question_image_url,  # Image URL from Banana API
+                "choices": choices,
+                "correct_answer": correct_answer,
+                "difficulty": difficulty,
+                "source": "banana_api"  # Mark as external API source
+            }
+            
+        except requests.RequestException as e:
+            # Fallback to local generation if API fails
+            print(f"Banana API error: {e}. Using fallback question generation.")
+            return self._generate_fallback_question(difficulty)
         
-        settings = config.DIFFICULTY_SETTINGS[difficulty]
-        min_num = settings['min_number']
-        max_num = settings['max_number']
-        operations = settings['operations']
-        
-        # Generate random numbers and operation
-        num1 = random.randint(min_num, max_num)
-        num2 = random.randint(min_num, max_num)
-        operation = random.choice(operations)
-        
-        # Calculate correct answer based on operation
-        correct_answer = self._calculate_answer(num1, num2, operation)
-        
-        # Ensure positive results for subtraction
-        if operation == '-' and correct_answer < 0:
-            num1, num2 = num2, num1  # Swap numbers
-            correct_answer = num1 - num2
-        
-        # For multiplication, use smaller numbers to keep answers reasonable
-        if operation == '*':
-            num1 = random.randint(1, min(20, max_num))
-            num2 = random.randint(1, min(20, max_num))
-            correct_answer = num1 * num2
-        
-        # Create question text
-        question_text = f"{num1} {operation} {num2} = ?"
-        
-        # Generate multiple choice options
-        choices = self._generate_choices(correct_answer)
-        
-        # Create unique question ID and cache the answer
-        question_id = self.question_id_counter
-        self.question_id_counter += 1
-        self.questions_cache[question_id] = correct_answer
-        
-        return {
-            "id": question_id,
-            "problem": question_text,
-            "choices": choices,
-            "correct_answer": correct_answer,
-            "difficulty": difficulty
-        }
+        except (KeyError, ValueError, TypeError) as e:
+            # Handle API response parsing errors
+            print(f"Banana API response error: {e}. Using fallback question generation.")
+            return self._generate_fallback_question(difficulty)
     
     def generate_question_set(self, difficulty='easy', count=None):
         """
@@ -135,6 +140,58 @@ class QuestionModel:
         """Clear the questions cache (useful for testing or memory management)"""
         self.questions_cache.clear()
         self.question_id_counter = 1
+    
+    def _generate_fallback_question(self, difficulty='easy'):
+        """
+        Generate a fallback question when Banana API is unavailable
+        
+        Args:
+            difficulty (str): Difficulty level
+        
+        Returns:
+            dict: Locally generated question object
+        """
+        # Get difficulty settings from config
+        if difficulty not in config.DIFFICULTY_SETTINGS:
+            difficulty = 'easy'
+        
+        settings = config.DIFFICULTY_SETTINGS[difficulty]
+        min_num = settings['min_number']
+        max_num = settings['max_number']
+        operations = settings['operations']
+        
+        # Generate random numbers and operation
+        num1 = random.randint(min_num, max_num)
+        num2 = random.randint(min_num, max_num)
+        operation = random.choice(operations)
+        
+        # Calculate correct answer
+        correct_answer = self._calculate_answer(num1, num2, operation)
+        
+        # Ensure positive results for subtraction
+        if operation == '-' and correct_answer < 0:
+            num1, num2 = num2, num1
+            correct_answer = num1 - num2
+        
+        # Create question text (fallback format)
+        question_text = f"{num1} {operation} {num2} = ?"
+        
+        # Generate choices
+        choices = self._generate_choices(correct_answer)
+        
+        # Create question with fallback indicator
+        question_id = self.question_id_counter
+        self.question_id_counter += 1
+        self.questions_cache[question_id] = correct_answer
+        
+        return {
+            "id": question_id,
+            "problem": question_text,  # Text fallback instead of image
+            "choices": choices,
+            "correct_answer": correct_answer,
+            "difficulty": difficulty,
+            "source": "local_fallback"
+        }
     
     def _calculate_answer(self, num1, num2, operation):
         """
